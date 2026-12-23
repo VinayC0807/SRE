@@ -1,0 +1,28 @@
+# Distributed Mimir is resource-intensive; this minimal override may still exceed lab capacity.
+minio:
+  enabled: false
+nginx:
+  enabled: true
+  replicas: 1
+distributor:
+  replicas: 1
+ingester:
+  replicas: 1
+  zoneAwareReplication:
+    enabled: false
+  persistentVolume:
+    enabled: false
+querier:
+  replicas: 1
+query_frontend:
+  replicas: 1
+compactor:
+  replicas: 1
+  persistentVolume:
+    enabled: false
+store_gateway:
+  replicas: 1
+  zoneAwareReplication:
+    enabled: false
+  persistentVolume:
+    enabled: false

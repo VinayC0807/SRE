@@ -1,0 +1,10 @@
+groups:
+- name: sre-recording-rules
+  interval: 30s
+  rules:
+  - record: service:http_requests:rate5m
+    expr: sum by (service) (rate(http_server_requests_total[5m]))
+  - record: service:http_errors:ratio5m
+    expr: |
+      sum by (service) (rate(http_server_requests_total{status_class="5xx"}[5m]))
+      / clamp_min(sum by (service) (rate(http_server_requests_total[5m])), 0.001)

@@ -1,0 +1,21 @@
+groups:
+- name: demo-sre-alerts
+  rules:
+  - alert: High5xxRatio
+    expr: |
+      sum(rate(http_server_requests_total{status_class="5xx"}[5m]))
+      / clamp_min(sum(rate(http_server_requests_total[5m])), 0.001) > 0.05
+    for: 5m
+    labels: {severity: warning}
+    annotations:
+      summary: HTTP 5xx ratio exceeds 5 percent
+      runbook: Check deployments, checkout-to-inventory calls and resource saturation.
+  - alert: HighP95Latency
+    expr: |
+      histogram_quantile(0.95,
+        sum by (le, service) (rate(http_server_request_duration_seconds_bucket[5m]))) > 0.8
+    for: 10m
+    labels: {severity: warning}
+    annotations:
+      summary: Service p95 latency exceeds 800ms
+      runbook: Inspect traces, downstream calls, CPU throttling and memory pressure.

@@ -1,0 +1,79 @@
+chmod +x scripts/*.sh
+./scripts/00-prerequisites.sh
+./scripts/01-operator.sh
+kubectl get pods -n cert-manager
+kubectl get pods -n observability
+kubectl get crd | grep opentelemetry
+source scripts/common.sh
+helm upgrade --install opentelemetry-operator open-telemetry/opentelemetry-operator -n observability --version "$OTEL_OPERATOR_VERSION" --skip-schema-validation
+kubectl get pods -n observability
+kubectl get crd | grep opentelemetry
+printf 'IMAGE_REGISTRY=ghcr.io/vinayc0807\nIMAGE_TAG=lab\n' > .env
+source .env
+cat .env
+echo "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" | docker login ghcr.io -u vinayc0807 --password-stdin
+./scripts/build-push.sh
+docker images | grep sre-
+kubectl create secret docker-registry ghcr-pull \ \
+  --namespace demo \
+  --docker-server=ghcr.io \
+  --docker-username=vinayc0807 \
+  --docker-password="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"
+kubectl patch serviceaccount default -n demo \
+  -p '{"imagePullSecrets":[{"name":"ghcr-pull"}]}'
+./scripts/02-apps.sh
+
+
+python3 - <<'PY'
+from pathlib import Path
+
+for app in ("checkout", "inventory"):
+    path = Path(f"applications/{app}/kubernetes/deployment.yaml.tpl")
+    content = path.read_text()
+
+    old = """        readinessProbe:
+          httpGet: {path: /readyz, port: 8000}
+          initialDelaySeconds: 5
+        livenessProbe:
+          httpGet: {path: /healthz, port: 8000}
+          initialDelaySeconds: 10
+"""
+
+    new = """        startupProbe:
+          httpGet:
+            path: /healthz
+            port: 8000
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 30
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: 8000
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8000
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+"""
+
+    if old not in content:
+        raise SystemExit(f"Expected probe configuration not found in {path}")
+
+    path.write_text(content.replace(old, new))
+    print(f"Updated {path}")
+PY
+
+
+./scripts/02-apps.sh
+kubectl get pods -n demo -w
+kubectl get svc -n demo
+kubectl run curl-test -n demo --image=curlimages/curl:8.12.1 --restart=Never -it --rm -- sh
+curl -s http://checkout:8000/healthz
+curl -s http://inventory:8000/healthz
+./scripts/03-otel-collectors.sh

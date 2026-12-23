@@ -8,19 +8,21 @@ source scripts/common.sh
 helm upgrade --install opentelemetry-operator open-telemetry/opentelemetry-operator -n observability --version "$OTEL_OPERATOR_VERSION" --skip-schema-validation
 kubectl get pods -n observability
 kubectl get crd | grep opentelemetry
-printf 'IMAGE_REGISTRY=ghcr.io/vinayc0807\nIMAGE_TAG=lab\n' > .env
-source .env
-cat .env
-echo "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" | docker login ghcr.io -u vinayc0807 --password-stdin
+read -rsp "GHCR token: " GHCR_TOKEN
+echo
+printf '%s' "$GHCR_TOKEN" | docker login ghcr.io \
+  -u vinayc0807 --password-stdin
 ./scripts/build-push.sh
 docker images | grep sre-
-kubectl create secret docker-registry ghcr-pull \ \
+kubectl create secret docker-registry ghcr-pull \
   --namespace demo \
   --docker-server=ghcr.io \
   --docker-username=vinayc0807 \
-  --docker-password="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"
+  --docker-password="$GHCR_TOKEN" \
+  --dry-run=client -o yaml | kubectl apply -f -
 kubectl patch serviceaccount default -n demo \
   -p '{"imagePullSecrets":[{"name":"ghcr-pull"}]}'
+unset GHCR_TOKEN
 ./scripts/02-apps.sh
 
 
@@ -77,3 +79,10 @@ kubectl run curl-test -n demo --image=curlimages/curl:8.12.1 --restart=Never -it
 curl -s http://checkout:8000/healthz
 curl -s http://inventory:8000/healthz
 ./scripts/03-otel-collectors.sh
+sed -i 's/namespace: observability/namespace: demo/' opentelemetry/instrumentation/python.yaml
+kubectl apply -f opentelemetry/instrumentation/python.yaml
+sed -i \
+  's|observability/python-auto-instrumentation|python-auto-instrumentation|g' \
+  applications/checkout/kubernetes/deployment.yaml.tpl \
+  applications/inventory/kubernetes/deployment.yaml.tpl
+./scripts/02-apps.sh
